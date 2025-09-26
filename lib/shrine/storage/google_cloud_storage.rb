@@ -82,7 +82,11 @@ class Shrine
       # @return [Down::ChunkedIO] object
       # @see https://github.com/janko-m/down#downchunkedio
       def open(id, rewindable: true, **options)
-        file = get_file(id)
+        # Avoid an extra metadata api call by skipping a lookup
+        #
+        # ChunkedIO will attempt to download the first chunk on initialization,
+        # and Google's APIs will raise a Google::Cloud::NotFoundError if the file does not exist
+        file = get_file(id, skip_lookup: true)
 
         raise Shrine::FileNotFound, "file #{id.inspect} not found on storage" unless file
 
@@ -100,6 +104,8 @@ class Shrine
           rewindable: rewindable,
           data:       { file: file },
         )
+      rescue Google::Cloud::NotFoundError
+        raise Shrine::FileNotFound, "file #{id.inspect} not found on storage"
       end
 
       # checks if the file exists on the storage
@@ -150,8 +156,8 @@ class Shrine
 
       private
 
-      def get_file(id)
-        get_bucket.file(object_name(id))
+      def get_file(id, skip_lookup: nil)
+        get_bucket.file(object_name(id), skip_lookup: skip_lookup)
       end
 
       def get_bucket(bucket_name = @bucket)
